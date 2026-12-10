@@ -20,31 +20,81 @@
 //////////////////////////////////////////////////////////////////////////////////
 
 
-module uart_rx #(parameter int_clck_frq = 10MHz,
+module uart_rx #(parameter int_clck_frq = 10000000,
                  parameter baud_rate =  19200,
                  parameter oversampler_val = 8)(
     input clk, rst_n,
-    input logic rx_data[7:0]; 
-
-    );
+    input logic rx_data; 
+    output reg rx_buffer[7:0];
+);
 
     localparam IDLE = 2'b00;
     localparam START = 2'b01;
     localparam RECEIVE = 2'b10;
     localparam STOP = 2'b11;      
 
-    localparam clk_width = (int_clck_frq/(baud_rate * oversampler_val)) + 0.5;
+    localparam clk_countMax = (int_clck_frq/(baud_rate * oversampler_val)) + 0.5;
     localparam WIDTH = $clog2(clk_width);
     
-    reg[WIDTH-1, 0] count = 1'b0;
+    reg[WIDTH-1, 0] counter = 1'b0;
     reg[1:0] state = 1'b0;
 
     wire tick;
-
-
+    reg data_counter = 0;
+    reg[7:0] rx_register = 0;
+    // baud rate configuration for Tick signal to sample the received signal 
     always@(posedge clk or negedge rst_n) begin
-        
+        if((!rst_n) || (counter == clk_countMax)) begin
+           counter <= 1'b0;
+           tick <= 1'b0;
+        end else if(counter == clk_countMax / 2) begin
+            counter <= count + 1'b1;
+            tick <= 1'b1;
+        end else begin
+            counter <= counter + 1'b1;
+            tick <= 1'b0;
+        end
     end
+
+    
+    always @(posedge clk or negedge rst_n) begin
+
+
+        if(!rst_n) begin
+            counter <= 1'b0;
+            tick <= 1'b0;
+            state <= IDLE;
+        end else begin
+            case (state)
+                IDLE: begin
+                    if(rx_data == 1) state <= IDLE;
+                    else state <= START;
+                end
+                START: begin
+                    if(tick) state <= RECEIVE;
+                    else state <= START;
+                end
+                RECEIVE: begin
+                    if(tick) begin
+                        rx_buffer[data_counter] <= rx_data;
+                        data_counter <= data_counter + 1;
+                        if(data_counter == 7) begin
+                            state <= STOP;
+                            data_counter <= 0;
+                        end
+                    end
+                end
+                STOP: begin
+                    counter <= 1'b0;
+                    tick <= 1'b0;
+                    state <= IDLE;
+                    rx_register <= rx_buffer;
+                end
+                default: state <= IDLE;
+            endcase
+        end
+    end
+
 
 
 endmodule
