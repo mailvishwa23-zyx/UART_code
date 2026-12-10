@@ -25,7 +25,7 @@ module uart_rx #(parameter int_clck_frq = 10000000,
                  parameter oversampler_val = 8)(
     input clk, rst_n,
     input logic rx_data,
-    output reg[7:0] rx_buffer
+    output reg[8:0] rx_register
 );
 
     localparam IDLE = 2'b00;
@@ -33,23 +33,23 @@ module uart_rx #(parameter int_clck_frq = 10000000,
     localparam RECEIVE = 2'b10;
     localparam STOP = 2'b11;      
 
-    localparam integer clk_countMax = (int_clck_frq/(baud_rate * oversampler_val)) + 0.5;
+    localparam integer clk_countMax = (int_clck_frq/(baud_rate)) + 0.5;
     localparam integer WIDTH = $clog2(clk_countMax);
     
     reg[WIDTH-1: 0] counter = 0;
     reg[1:0] state = 1'b0;
 
     logic tick;
-    reg data_counter = 0;
-    reg[7:0] rx_register = 0;
+    reg[3:0] data_counter = 0;
+    reg[8:0] rx_buffer = 0;
     // baud rate configuration for Tick signal to sample the received signal 
     always@(posedge clk or negedge rst_n) begin
         if((!rst_n) || (counter == clk_countMax)) begin
            counter <= 1'b0;
            tick <= 1'b0;
-        end else if(counter == clk_countMax / 2) begin
+        end else if(counter == clk_countMax /2) begin
             counter <= counter + 1'b1;
-            tick <= 1'b1;
+            tick    <= 1'b1;
         end else begin
             counter <= counter + 1'b1;
             tick <= 1'b0;
@@ -78,7 +78,7 @@ module uart_rx #(parameter int_clck_frq = 10000000,
                     if(tick) begin
                         rx_buffer[data_counter] <= rx_data;
                         data_counter <= data_counter + 1;
-                        if(data_counter == 7) begin
+                        if(data_counter == 9) begin
                             state <= STOP;
                             data_counter <= 0;
                         end
@@ -89,6 +89,7 @@ module uart_rx #(parameter int_clck_frq = 10000000,
                     tick <= 1'b0;
                     state <= IDLE;
                     rx_register <= rx_buffer;
+                    rx_buffer <= 8'b0;
                 end
                 default: state <= IDLE;
             endcase

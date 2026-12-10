@@ -85,7 +85,7 @@ module uart_tx#(parameter clk_frequency = 10000000,
             TX:
             begin
                 if(data_counter<data_width+3) begin
-                    if(counter == 520) begin
+                    if(counter == clk_width-1) begin
                     counter <=0;
                     payload <= {1'b0,payload[data_width+2:1]};
                     data_counter <= data_counter +1;
